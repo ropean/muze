@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
@@ -46,99 +48,117 @@ func runInteractive(keyword, dir, theme, quality string) error {
 	}
 
 	huhTheme, pal := resolveTheme(cfg.Theme)
+	reg := registry()
+	arrow := lipgloss.NewStyle().Foreground(pal.Primary).Bold(true).Render("▶")
 
-	if keyword == "" {
-		err := huh.NewInput().
-			Title("Search keyword").
-			Placeholder("e.g. 不想长大").
-			Validate(func(s string) error {
-				if s == "" {
-					return fmt.Errorf("keyword cannot be empty")
-				}
-				return nil
-			}).
-			Value(&keyword).
-			WithTheme(huhTheme).
+	// Esc on the track list backs out to the search prompt instead of
+	// aborting the whole program.
+	backKeyMap := huh.NewDefaultKeyMap()
+	backKeyMap.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"))
+
+	var songs []models.Song
+
+	for {
+		if keyword == "" {
+			err := huh.NewInput().
+				Title("Search keyword").
+				Placeholder("e.g. 不想长大").
+				Validate(func(s string) error {
+					if s == "" {
+						return fmt.Errorf("keyword cannot be empty")
+					}
+					return nil
+				}).
+				Value(&keyword).
+				WithTheme(huhTheme).
+				Run()
+			if err != nil {
+				return err
+			}
+		}
+
+		fmt.Fprintf(os.Stderr, "\n%s Searching %q ...\n\n", arrow, keyword)
+
+		result, err := reg.Search(api.SearchRequest{
+			Keyword: keyword,
+			Page:    1,
+			Limit:   30,
+		})
+		if err != nil {
+			return fmt.Errorf("search failed: %w", err)
+		}
+		if len(result.Songs) == 0 {
+			fmt.Fprintln(os.Stderr, lipgloss.NewStyle().Faint(true).Render("No results found."))
+			return nil
+		}
+
+		options := buildSongOptions(result.Songs, pal)
+
+		titleStyle := lipgloss.NewStyle().Foreground(pal.Primary).Bold(true)
+		hdrStyle := lipgloss.NewStyle().Faint(true)
+		// Offset the header to align with option text (selector + checkbox prefix).
+		hdrOffset := strings.Repeat(" ", optionPrefixWidth(cfg.Theme))
+		header := hdrStyle.Render(
+			hdrOffset + padRight("Title", 20) + "  " + padRight("Artist", 16) +
+				"  " + padRight("Album", 16) + "  " + padRight("Format", 8) + "  " + padRight("Size", 8))
+
+		var selected []int
+		ms := huh.NewMultiSelect[int]().
+			Title(titleStyle.Render(fmt.Sprintf(
+				"Found %d tracks  (space=toggle  ctrl+a=all  enter=confirm  esc=back to search)", len(result.Songs))) +
+				"\n" + header).
+			Options(options...).
+			Height(22).
+			Value(&selected).
+			WithTheme(huhTheme)
+
+		err = huh.NewForm(huh.NewGroup(ms)).
+			WithShowHelp(false).
+			WithKeyMap(backKeyMap).
 			Run()
+		if errors.Is(err, huh.ErrUserAborted) {
+			fmt.Fprintln(os.Stderr, lipgloss.NewStyle().Faint(true).Render("↩ back to search"))
+			keyword = ""
+			continue
+		}
 		if err != nil {
 			return err
 		}
-	}
 
-	reg := registry()
-
-	arrow := lipgloss.NewStyle().Foreground(pal.Primary).Bold(true).Render("▶")
-	fmt.Fprintf(os.Stderr, "\n%s Searching %q ...\n\n", arrow, keyword)
-
-	result, err := reg.Search(api.SearchRequest{
-		Keyword: keyword,
-		Page:    1,
-		Limit:   30,
-	})
-	if err != nil {
-		return fmt.Errorf("search failed: %w", err)
-	}
-	if len(result.Songs) == 0 {
-		fmt.Fprintln(os.Stderr, lipgloss.NewStyle().Faint(true).Render("No results found."))
-		return nil
-	}
-
-	options := buildSongOptions(result.Songs, pal)
-
-	titleStyle := lipgloss.NewStyle().Foreground(pal.Primary).Bold(true)
-	hdrStyle := lipgloss.NewStyle().Faint(true)
-	// Offset the header to align with option text (selector + checkbox prefix).
-	hdrOffset := strings.Repeat(" ", optionPrefixWidth(cfg.Theme))
-	header := hdrStyle.Render(
-		hdrOffset + padRight("Title", 20) + "  " + padRight("Artist", 16) +
-			"  " + padRight("Album", 16) + "  " + padRight("Format", 8) + "  " + padRight("Size", 8))
-
-	var selected []int
-	err = huh.NewMultiSelect[int]().
-		Title(titleStyle.Render(fmt.Sprintf(
-			"Found %d tracks  (space=toggle  ctrl+a=all  enter=confirm)", len(result.Songs))) +
-			"\n" + header).
-		Options(options...).
-		Height(22).
-		Value(&selected).
-		WithTheme(huhTheme).
-		Run()
-	if err != nil {
-		return err
-	}
-
-	// Expand "Select All" (value = -1) to every song index.
-	hasAll := false
-	for _, v := range selected {
-		if v == -1 {
-			hasAll = true
-			break
-		}
-	}
-	if hasAll {
-		selected = make([]int, len(result.Songs))
-		for i := range selected {
-			selected[i] = i
-		}
-	} else {
-		// Filter out any stray -1.
-		filtered := selected[:0]
+		// Expand "Select All" (value = -1) to every song index.
+		hasAll := false
 		for _, v := range selected {
-			if v >= 0 {
-				filtered = append(filtered, v)
+			if v == -1 {
+				hasAll = true
+				break
 			}
 		}
-		selected = filtered
-	}
+		if hasAll {
+			selected = make([]int, len(result.Songs))
+			for i := range selected {
+				selected[i] = i
+			}
+		} else {
+			// Filter out any stray -1.
+			filtered := selected[:0]
+			for _, v := range selected {
+				if v >= 0 {
+					filtered = append(filtered, v)
+				}
+			}
+			selected = filtered
+		}
 
-	if len(selected) == 0 {
-		fmt.Fprintln(os.Stderr, lipgloss.NewStyle().Faint(true).Render("No tracks selected."))
-		return nil
-	}
+		if len(selected) == 0 {
+			fmt.Fprintln(os.Stderr, lipgloss.NewStyle().Faint(true).Render("No tracks selected."))
+			return nil
+		}
 
-	songs := make([]models.Song, len(selected))
-	for i, idx := range selected {
-		songs[i] = result.Songs[idx]
+		songs = make([]models.Song, len(selected))
+		for i, idx := range selected {
+			songs[i] = result.Songs[idx]
+		}
+		break
 	}
 
 	// Reprint selected tracks so they remain visible during download.
