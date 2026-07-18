@@ -12,14 +12,35 @@ Go service and CLI for searching Chinese music platforms and resolving playback 
 
 ## Install
 
+macOS, Linux, WSL:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ropean/muze/main/install.sh | bash
 ```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ropean/muze/main/install.ps1 | iex
+```
+
+Windows CMD:
+
+```bat
+curl -fsSL https://raw.githubusercontent.com/ropean/muze/main/install.cmd -o install.cmd && install.cmd && del install.cmd
+```
+
+All three install to `~/.local/bin` (i.e. `%USERPROFILE%\.local\bin` on Windows)
+and pick the binary matching your CPU architecture (amd64/arm64).
 
 Pin a specific version:
 
 ```bash
 MUZE_VERSION=v0.0.3 curl -fsSL https://raw.githubusercontent.com/ropean/muze/main/install.sh | bash
+```
+
+```powershell
+$env:MUZE_VERSION = "v0.0.3"; irm https://raw.githubusercontent.com/ropean/muze/main/install.ps1 | iex
 ```
 
 ## CLI
