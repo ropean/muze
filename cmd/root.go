@@ -10,6 +10,7 @@ import (
 
 	"github.com/ropean/muze/internal/api"
 	"github.com/ropean/muze/internal/config"
+	"github.com/ropean/muze/internal/selfupdate"
 )
 
 var root = &cobra.Command{
@@ -32,6 +33,7 @@ var root = &cobra.Command{
 
 // Execute is the entry point called from main.
 func Execute() {
+	selfupdate.CleanupOldBinary()
 	if err := root.Execute(); err != nil {
 		os.Exit(1)
 	}

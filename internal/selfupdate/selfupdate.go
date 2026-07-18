@@ -98,11 +98,54 @@ func ReplaceBinary(newPath string) error {
 		return err
 	}
 
+	if runtime.GOOS == "windows" {
+		return replaceBinaryWindows(newPath, exe)
+	}
+
 	// Rename is atomic on the same filesystem; fall back to copy if needed.
 	if err := os.Rename(newPath, exe); err != nil {
 		return copyFile(newPath, exe)
 	}
 	return nil
+}
+
+// replaceBinaryWindows works around Windows' refusal to overwrite or delete
+// a running executable's file: renaming it out of the way is allowed (the
+// OS loader keeps the mapping by handle, not by path), so the running binary
+// is moved to a ".old" sidecar before the new one takes its place. The
+// sidecar is cleaned up on a best-effort basis, here and on next startup,
+// since Windows may keep it locked for as long as this process is running.
+func replaceBinaryWindows(newPath, exe string) error {
+	old := exe + ".old"
+	_ = os.Remove(old)
+
+	if err := os.Rename(exe, old); err != nil {
+		return fmt.Errorf("move running binary aside: %w", err)
+	}
+
+	if err := os.Rename(newPath, exe); err != nil {
+		if cerr := copyFile(newPath, exe); cerr != nil {
+			_ = os.Rename(old, exe) // restore so the user isn't left without a binary
+			return cerr
+		}
+	}
+
+	_ = os.Remove(old)
+	return nil
+}
+
+// CleanupOldBinary removes a ".old" sidecar left behind by a Windows upgrade
+// that could not delete the previous binary while it was still running.
+// Safe to call unconditionally; failures are silently ignored.
+func CleanupOldBinary() {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	_ = os.Remove(exe + ".old")
 }
 
 func copyFile(src, dst string) error {
