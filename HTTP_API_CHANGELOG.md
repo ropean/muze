@@ -6,6 +6,17 @@ Additive changes are safe for existing callers but should be reviewed so they ca
 
 ---
 
+## Unreleased
+
+### `GET /song` — new endpoint
+
+**[ADDITIVE]** Look one track up by ID: `GET /song?source=netease&id=1981849278`
+
+- `200`: a `Song` object, same shape as one item of `/search` `songs` (`url` is `null`; `br` / `size` are the best available quality)
+- `400`: missing `source` or `id` · `404`: no track with this ID · `502`: unknown source, source without song lookup, or upstream error
+
+---
+
 ## v0.0.3
 
 ### `GET /url` — quality selection

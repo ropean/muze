@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -60,6 +61,7 @@ func (s *Server) buildMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/search", s.handleSearch)
 	mux.HandleFunc("/url", s.handleURL)
+	mux.HandleFunc("/song", s.handleSong)
 	mux.HandleFunc("/lyrics", s.handleLyrics)
 	mux.HandleFunc("/config/cookie", s.handleConfig)
 	mux.HandleFunc("/health", handleHealth)
@@ -78,6 +80,7 @@ func Routes() []RouteInfo {
 	return []RouteInfo{
 		{"GET", "/search", []string{"q=<keyword>", "[page=1]", "[limit=50]", "[sources=netease]"}},
 		{"GET", "/url", []string{"source=<src>", "id=<id>", "[quality=flac|320k|128k]"}},
+		{"GET", "/song", []string{"source=<src>", "id=<id>"}},
 		{"GET", "/lyrics", []string{"source=<src>", "id=<id>"}},
 		{"GET", "/config/cookie", []string{"→ returns current cookie"}},
 		{"POST", "/config/cookie", []string{`_ntes_nnid=cfdd02b7bc...`, "→ update cookie"}},
@@ -136,6 +139,29 @@ func (s *Server) handleURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, result)
+}
+
+func (s *Server) handleSong(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		jsonError(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	q := r.URL.Query()
+	source, id := q.Get("source"), q.Get("id")
+	if source == "" || id == "" {
+		jsonError(w, "missing required parameters: source, id", http.StatusBadRequest)
+		return
+	}
+	song, err := s.getRegistry().GetSong(source, id)
+	if errors.Is(err, api.ErrSongNotFound) {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, song)
 }
 
 func (s *Server) handleLyrics(w http.ResponseWriter, r *http.Request) {

@@ -43,7 +43,7 @@ func init() {
 	root.Flags().String("dir", "", "Download directory (default: ~/Downloads/<keyword>)")
 	root.Flags().String("theme", "", "UI theme: base16|tech|charm|dracula|catppuccin (saved to config)")
 	root.Flags().String("quality", "", "Audio quality: flac|320k|128k (default: 320k)")
-	root.AddCommand(searchCmd, urlCmd, downloadCmd, configCmd, serveCmd, versionCmd, checkUpdateCmd, upgradeCmd)
+	root.AddCommand(searchCmd, songCmd, urlCmd, downloadCmd, configCmd, serveCmd, versionCmd, checkUpdateCmd, upgradeCmd)
 
 	// Move -h/--help to the top of every flag block.
 	// cobra inherits the template from root, so this applies to all subcommands.

@@ -55,6 +55,7 @@ Other commands:
 
 ```bash
 muze search "keyword" [--page N] [--limit N] [--sources netease]
+muze song netease <id>
 muze url netease <id> [--quality flac|320k|128k]
 muze download netease <id> [--out path] [--quality flac|320k|128k] [--lyrics]
 muze serve [--port 8010]
@@ -79,6 +80,7 @@ Endpoints:
 |--------|------|----------|---------|
 | GET | `/search` | `q=<keyword>` | `page=1` `limit=50` `sources=netease` |
 | GET | `/url` | `source=<src>` `id=<id>` | `quality=flac\|320k\|128k` |
+| GET | `/song` | `source=<src>` `id=<id>` | |
 | GET | `/lyrics` | `source=<src>` `id=<id>` | |
 | GET | `/health` | | |
 
