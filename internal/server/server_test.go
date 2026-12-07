@@ -541,3 +541,73 @@ func TestConsistency_CLIvsHTTP_URL(t *testing.T) {
 		}
 	}
 }
+
+// --- Song ---
+
+func TestSong_MissingParams(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+
+	for _, path := range []string{"/song", "/song?source=netease", "/song?id=123"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d", path, resp.StatusCode)
+		}
+	}
+}
+
+func TestSong_MethodNotAllowed(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+
+	resp, err := http.Post(ts.URL+"/song?source=netease&id=123", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST /song: expected 405, got %d", resp.StatusCode)
+	}
+}
+
+func TestSong_UnknownSource(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/song?source=nosuchsource&id=123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Errorf("/song unknown source: expected 502, got %d", resp.StatusCode)
+	}
+}
+
+func TestSong_Live(t *testing.T) {
+	ts := newTestServer()
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/song?source=netease&id=1981849278")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusBadGateway {
+		t.Skip("netease unavailable")
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/song: expected 200, got %d", resp.StatusCode)
+	}
+	var song map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&song); err != nil {
+		t.Fatal(err)
+	}
+	if song["title"] == "" || song["url_id"] != "1981849278" {
+		t.Errorf("unexpected song: %v", song)
+	}
+}

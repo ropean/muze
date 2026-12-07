@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -341,4 +342,46 @@ func TestRegistryGetLyrics_Netease(t *testing.T) {
 		t.Error("lyrics is empty")
 	}
 	t.Logf("lyrics length: %d chars", len(lyrics))
+}
+
+func TestNeteaseGetSong_Live(t *testing.T) {
+	n := api.NewNetease()
+	song, err := n.GetSong("1981849278")
+	if err != nil {
+		t.Skipf("song detail unavailable: %v", err)
+	}
+	if song.URLID != "1981849278" || song.Source != "netease" {
+		t.Errorf("unexpected id/source: %+v", song)
+	}
+	if song.Title == "" || song.Artist == "" {
+		t.Errorf("title/artist should be set: %+v", song)
+	}
+	if song.LyricID != song.URLID {
+		t.Errorf("lyric_id should equal url_id, got %q", song.LyricID)
+	}
+}
+
+func TestNeteaseGetSong_NotFound(t *testing.T) {
+	n := api.NewNetease()
+	_, err := n.GetSong("1")
+	if err == nil {
+		t.Fatal("expected an error for a missing song")
+	}
+	if !errors.Is(err, api.ErrSongNotFound) && !strings.Contains(err.Error(), "netease song") {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+func TestNeteaseGetSong_InvalidID(t *testing.T) {
+	n := api.NewNetease()
+	if _, err := n.GetSong("abc"); err == nil {
+		t.Fatal("expected error for non-numeric id")
+	}
+}
+
+func TestRegistryGetSong_UnknownSource(t *testing.T) {
+	reg := api.NewRegistry()
+	if _, err := reg.GetSong("nonexistent", "123"); err == nil {
+		t.Fatal("expected error for unknown source, got nil")
+	}
 }

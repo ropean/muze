@@ -23,6 +23,12 @@ type MusicSource interface {
 	GetURL(id string, opts ...URLOptions) (models.URLResult, error)
 }
 
+// SongSource is an optional interface for sources that can look a single track
+// up by its ID (title, artist, album, artwork, best quality metadata).
+type SongSource interface {
+	GetSong(id string) (models.Song, error)
+}
+
 // LyricsSource is an optional interface for sources that support lyric fetching.
 type LyricsSource interface {
 	GetLyrics(id string) (string, error)

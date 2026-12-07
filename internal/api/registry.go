@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -165,6 +166,23 @@ func (r *Registry) GetURL(source, id string, opts ...URLOptions) (models.URLResu
 		return models.URLResult{}, fmt.Errorf("unknown source: %q", source)
 	}
 	return s.GetURL(id, opts...)
+}
+
+// ErrSongNotFound is returned by GetSong when the source has no track with the given ID.
+var ErrSongNotFound = errors.New("song not found")
+
+// GetSong looks up a single track by source and ID.
+// Returns an error if the source does not implement SongSource.
+func (r *Registry) GetSong(source, id string) (models.Song, error) {
+	s, ok := r.sources[source]
+	if !ok {
+		return models.Song{}, fmt.Errorf("unknown source: %q", source)
+	}
+	ss, ok := s.(SongSource)
+	if !ok {
+		return models.Song{}, fmt.Errorf("source %q does not support song lookup", source)
+	}
+	return ss.GetSong(id)
 }
 
 // GetLyrics fetches lyrics for the given source and track ID.

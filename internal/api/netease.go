@@ -356,6 +356,80 @@ func (n *Netease) getURLEapi(id, quality, csrf string) (models.URLResult, error)
 	}, nil
 }
 
+// GetSong looks a track up by ID via /api/v3/song/detail.
+// This implements the optional SongSource interface.
+func (n *Netease) GetSong(id string) (models.Song, error) {
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		return models.Song{}, fmt.Errorf("netease song: invalid id %q", id)
+	}
+	params := url.Values{}
+	params.Set("c", `[{"id":`+id+`}]`)
+
+	body, err := n.browserGet("/api/v3/song/detail?" + params.Encode())
+	if err != nil {
+		return models.Song{}, fmt.Errorf("netease song: %w", err)
+	}
+
+	type qualityInfo struct {
+		BR   int `json:"br"`
+		Size int `json:"size"`
+	}
+	var resp struct {
+		Songs []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+			Ar   []struct {
+				Name string `json:"name"`
+			} `json:"ar"`
+			Al struct {
+				Name   string `json:"name"`
+				PicURL string `json:"picUrl"`
+				PicStr string `json:"pic_str"`
+			} `json:"al"`
+			Sq *qualityInfo `json:"sq"`
+			H  *qualityInfo `json:"h"`
+			M  *qualityInfo `json:"m"`
+			L  *qualityInfo `json:"l"`
+		} `json:"songs"`
+		Code int `json:"code"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return models.Song{}, fmt.Errorf("netease song decode: %w", err)
+	}
+	if resp.Code != 200 {
+		return models.Song{}, fmt.Errorf("netease song api error: code=%d", resp.Code)
+	}
+	if len(resp.Songs) == 0 || resp.Songs[0].Name == "" {
+		return models.Song{}, ErrSongNotFound
+	}
+
+	s := resp.Songs[0]
+	artists := make([]string, len(s.Ar))
+	for i, a := range s.Ar {
+		artists[i] = a.Name
+	}
+	var br, size int
+	for _, q := range []*qualityInfo{s.Sq, s.H, s.M, s.L} {
+		if q != nil && q.BR > 0 {
+			br, size = q.BR, q.Size
+			break
+		}
+	}
+	idStr := strconv.FormatInt(s.ID, 10)
+	return models.Song{
+		Title:   s.Name,
+		Artist:  strings.Join(artists, " / "),
+		Album:   strings.TrimSpace(s.Al.Name),
+		Source:  "netease",
+		URLID:   idStr,
+		PicID:   s.Al.PicStr,
+		PicURL:  s.Al.PicURL,
+		LyricID: idStr,
+		BR:      br,
+		Size:    size,
+	}, nil
+}
+
 // GetLyrics fetches the LRC-format lyrics for the given song ID.
 // This implements the optional LyricsSource interface.
 func (n *Netease) GetLyrics(id string) (string, error) {

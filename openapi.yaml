@@ -115,6 +115,49 @@ paths:
         "502":
           $ref: "#/components/responses/BadGateway"
 
+  /song:
+    get:
+      summary: Look a track up by ID
+      operationId: getSong
+      description: >-
+        Returns the same Song object as a search result (title, artist, album, artwork,
+        best-quality br/size) for one track ID. Only supported by sources that implement
+        the SongSource interface (currently netease).
+      parameters:
+        - name: source
+          in: query
+          required: true
+          description: Source name
+          schema:
+            type: string
+          example: netease
+        - name: id
+          in: query
+          required: true
+          description: Track ID (url_id from search results)
+          schema:
+            type: string
+          example: "1981849278"
+      responses:
+        "200":
+          description: The track
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Song"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: No track with this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+
   /lyrics:
     get:
       summary: Fetch lyrics

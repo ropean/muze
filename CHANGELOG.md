@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Look a track up by ID: `muze song <source> <id>` and HTTP `GET /song?source=&id=` (netease, via `/api/v3/song/detail`); returns the same Song object as search, `404` when the ID does not exist
+- `SongSource` optional interface (like `LyricsSource`) and `Registry.GetSong`
+
 ## [v0.0.3] - 2026-04-24
 
 ### Added
