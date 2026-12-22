@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 - Look a track up by ID: `muze song <source> <id>` and HTTP `GET /song?source=&id=` (netease, via `/api/v3/song/detail`); returns the same Song object as search, `404` when the ID does not exist
 - `SongSource` optional interface (like `LyricsSource`) and `Registry.GetSong`
 
+### Security
+- Built with Go 1.26.12, which fixes CVE-2026-97044, CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053 in its standard library; `go.mod` names the full version, so a release never uses an older one
+
 ## [v0.0.3] - 2026-04-24
 
 ### Added
